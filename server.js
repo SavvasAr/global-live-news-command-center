@@ -129,7 +129,7 @@ http.createServer((req,res)=>{
   if(p==='/healthz')return send(res,200,'ok','text/plain');
   if(p==='/api/login'&&req.method==='POST'){
     const ip=(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
-    if(limited(ip))return send(res,429,JSON.stringify({error:'Πολλές προσπάθειες. Δοκίμασε ξανά σε λίγα λεπτά.'}));
+    if(limited(ip))return send(res,429,JSON.stringify({error:'Too many attempts. Try again in a few minutes.'}));
     let body='';req.on('data',c=>{body+=c;if(body.length>4096)req.destroy();});
     req.on('end',()=>{
       let d={};try{d=JSON.parse(body);}catch{}
@@ -138,7 +138,7 @@ http.createServer((req,res)=>{
           return send(res,200,JSON.stringify({ok:true}),'application/json',{'Set-Cookie':'gnc='+makeSession(AUTH_USER)+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=43200'});
         }
         attempts.get(ip)?attempts.get(ip).push(Date.now()):attempts.set(ip,[Date.now()]);
-        send(res,401,JSON.stringify({error:'Λάθος στοιχεία πρόσβασης.'}));
+        send(res,401,JSON.stringify({error:'Invalid credentials.'}));
       },400);
     });return;
   }
