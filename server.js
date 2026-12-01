@@ -1,6 +1,6 @@
 'use strict';
 const http=require('http'),https=require('https'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
-const FEEDS=require('./feeds'),{locate}=require('./geo');
+const FEEDS=require('./feeds'),{locate}=require('./geo'),OSINT=require('./osint');
 const PORT=process.env.PORT||3000;
 const AUTH_USER=process.env.AUTH_USER||'';
 const AUTH_SALT=process.env.AUTH_SALT||'';
@@ -91,7 +91,7 @@ async function refreshQuakes(){
   }catch(e){status.feeds.usgs={name:'USGS Earthquakes',ok:false,err:String(e.message),at:Date.now(),count:0};}
 }
 async function cycle(){try{await refreshQuakes();await refreshFeeds();}catch(e){console.error('cycle',e);}}
-cycle();setInterval(cycle,REFRESH_MS);
+cycle();setInterval(cycle,REFRESH_MS);OSINT.start({locate});
 
 // ---------- auth ----------
 const sign=v=>crypto.createHmac('sha256',SECRET).update(v).digest('hex');
@@ -144,8 +144,10 @@ http.createServer((req,res)=>{
   }
   if(p==='/api/logout'){return send(res,200,'{"ok":true}','application/json',{'Set-Cookie':'gnc=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'});}
   if(PUBLIC_FILES.has(p))return serveFile(req,res,p,false);
-  if(p==='/'||p==='/index.html'){return user?serveFile(req,res,'app.html',false):serveFile(req,res,'login.html',false);}
+  if(p==='/'||p==='/index.html'){return user?serveFile(req,res,'ops.html',false):serveFile(req,res,'login.html',false);}
+  if(p==='/v1'&&user)return serveFile(req,res,'app.html',false);
   if(!user){if(p.startsWith('/api/'))return send(res,401,'{"error":"unauthorized"}');res.writeHead(302,{Location:'/'});return res.end();}
+  if(p.startsWith('/api/osint/'))return void OSINT.handle(req,res,u,{feedStatus:()=>status.feeds});
   if(p==='/api/news'){
     const since=Number(u.searchParams.get('since'))||0;
     return send(res,200,JSON.stringify({now:Date.now(),lastRefresh:status.lastRefresh,refreshMs:REFRESH_MS,count:items.length,items}));
