@@ -1,0 +1,22 @@
+<!doctype html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0a0c0e"><title>Global OSINT &amp; Intelligence Command Center</title>
+<link rel="stylesheet" href="/cesium/Widgets/widgets.css"><link rel="stylesheet" href="/ops.css"></head>
+<body>
+<div id="cesium"></div>
+<header id="top">
+ <div class="brand"><b>GLOBAL OSINT</b><small>INTELLIGENCE COMMAND CENTER</small></div>
+ <div class="clocks" id="clocks"></div>
+ <button class="feed" id="feedBtn"><i class="led" id="led"></i><span id="feedTxt">LIVE FEED</span><small id="feedSub">—</small></button>
+ <button id="logout" title="Logout">⏻</button>
+</header>
+<aside id="left">
+ <section><h4>MAP VIEW</h4><div class="seg" id="modes"></div></section>
+ <section><h4>LAYERS</h4><div id="layers"></div></section>
+ <section><h4>MARKETS / INDICATORS</h4><div id="mkts"></div></section>
+</aside>
+<aside id="dossier" class="hidden"><button class="x" id="dx">✕</button><div id="dbody"></div></aside>
+<aside id="feedPanel" class="hidden"><button class="x" id="fx">✕</button><h4>LIVE FEED STATUS</h4><div id="fbody"></div></aside>
+<div id="reticle"><i></i><b id="ret">—</b></div>
+<div id="cursor">—</div>
+<div id="tv" class="hidden"><div class="tvh"><b>LIVE TV</b><button id="tvx">✕</button></div><div id="tvg"></div></div>
+<footer id="tk"><div class="tkl">BREAKING INTEL</div><div class="tkv"><div class="tkt" id="tkt"></div></div></footer>
+<script src="/cesium/Cesium.js"></script><script src="/ops.js"></script></body></html>
