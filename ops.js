@@ -195,21 +195,23 @@ function buildBeacons(){beac.removeAll();beacList=[];
  if(state.eonet)for(let i=0;i<L.eonet.pts.length;i++){const q=L.eonet.pts.get(i);const d=q.id&&q.id.d;if(d&&d.catId==='volcanoes')add(d.lon,d.lat,'#e0703a');}}
 setInterval(buildBeacons,20000);setTimeout(buildBeacons,8000);
 scene.preRender.addEventListener(()=>{const t=performance.now()/1000;for(const b of beacList){const k=((t+b.ph)%2)/2;b.p.pixelSize=8+k*34;b.p.outlineColor=C.Color.fromCssColorString(b.col).withAlpha(1-k);}});
-// ---------- 3D buildings (OpenStreetMap footprints via Overpass, extruded) ----------
-let bldPrim=null,bldKey='',bldBusy=false;const bldSt={n:0,msg:''};window.__bld=bldSt;
-async function loadBuildings(){const h=viewer.camera.positionCartographic.height;if(h>2200){if(bldPrim)bldPrim.show=false;return;}if(bldBusy)return;
+// ---------- 3D buildings (OpenFreeMap vector tiles, keyless: OSM building footprints + heights) ----------
+import {VectorTile} from '@mapbox/vector-tile';import {PbfReader} from 'pbf';
+let bldPrim=null,bldKey='',bldBusy=false,bldTpl=null;const bldSt={n:0,msg:''};window.__bld=bldSt;
+const tf=(u,ms=15000)=>{const c=new AbortController();setTimeout(()=>c.abort(),ms);return fetch(u,{signal:c.signal});};
+async function loadBuildings(){const h=viewer.camera.positionCartographic.height;if(h>2500){if(bldPrim)bldPrim.show=false;return;}if(bldBusy)return;
  const cp=viewer.camera.pickEllipsoid(new C.Cartesian2(innerWidth/2,innerHeight/2),globe.ellipsoid);if(!cp)return;const g=C.Cartographic.fromCartesian(cp);const la=C.Math.toDegrees(g.latitude),lo=C.Math.toDegrees(g.longitude);
- const key=la.toFixed(3)+','+lo.toFixed(3);if(key===bldKey){if(bldPrim)bldPrim.show=true;return;}
- const dy=0.0045,dx=dy/Math.cos(g.latitude);bldBusy=true;
- try{const q=`[out:json][timeout:20];way["building"](${(la-dy).toFixed(5)},${(lo-dx).toFixed(5)},${(la+dy).toFixed(5)},${(lo+dx).toFixed(5)});out geom 1800;`;
-  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const inst=[];
-  for(const w of j.elements){if(!w.geometry||w.geometry.length<4)continue;const t=w.tags||{};let ht=parseFloat(t.height);if(!(ht>0))ht=(parseFloat(t['building:levels'])||2)*3.2;ht=Math.min(ht,300);
-   const flat=[];for(const p of w.geometry)flat.push(p.lon,p.lat);
-   inst.push(new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(C.Cartesian3.fromDegreesArray(flat)),height:0,extrudedHeight:ht,vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromHsl(.58,.12,.55+Math.min(ht,60)/300,.92))}}));}
+ const Z=14,n=2**Z,x0=Math.floor((lo+180)/360*n),y0=Math.floor((1-Math.log(Math.tan(la*Math.PI/180)+1/Math.cos(la*Math.PI/180))/Math.PI)/2*n);
+ const key=x0+','+y0;if(key===bldKey){if(bldPrim)bldPrim.show=true;return;}bldBusy=true;
+ try{if(!bldTpl){const r=await tf('https://tiles.openfreemap.org/planet');bldTpl=(await r.json()).tiles[0];}
+  const reqs=[];for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const x=x0+dx,y=y0+dy;reqs.push(tf(bldTpl.replace('{z}',Z).replace('{x}',x).replace('{y}',y)).then(r=>r.ok?r.arrayBuffer():null).then(b=>b?{x,y,vt:new VectorTile(new PbfReader(b))}:null).catch(()=>null));}
+  const tiles=(await Promise.all(reqs)).filter(Boolean).sort((a,b)=>(Math.abs(a.x-x0)+Math.abs(a.y-y0))-(Math.abs(b.x-x0)+Math.abs(b.y-y0)));const inst=[];
+  for(const t of tiles){const lay=t.vt.layers.building;if(!lay)continue;for(let i=0;i<lay.length&&inst.length<12000;i++){const f=lay.feature(i);const p=f.properties;const top=Math.min(+p.render_height||6,400),base=Math.min(+p.render_min_height||0,top);const gj=f.toGeoJSON(t.x,t.y,Z);const gm=gj.geometry;const polys=gm.type==='Polygon'?[gm.coordinates]:gm.type==='MultiPolygon'?gm.coordinates:[];
+   for(const pc of polys){const ring=pc[0];if(!ring||ring.length<4)continue;const flat=[];for(const q of ring)flat.push(q[0],q[1]);
+    inst.push(new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(C.Cartesian3.fromDegreesArray(flat)),height:base,extrudedHeight:top,vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromHsl(.58,.1,.5+Math.min(top,80)/260,.42))}}));}}}
   if(bldPrim)scene.primitives.remove(bldPrim);bldPrim=null;
-  if(inst.length){bldPrim=scene.primitives.add(new C.Primitive({geometryInstances:inst,appearance:new C.PerInstanceColorAppearance({translucent:true,closed:true}),asynchronous:true}));}
-  bldKey=key;bldSt.n=inst.length;bldSt.msg='ok';
+  if(inst.length)bldPrim=scene.primitives.add(new C.Primitive({geometryInstances:inst,appearance:new C.PerInstanceColorAppearance({translucent:true,closed:true}),asynchronous:true}));
+  bldKey=key;bldSt.n=inst.length;bldSt.msg='ok '+tiles.length+' tiles';
  }catch(e){bldSt.msg=String(e.message||e);}bldBusy=false;}
 viewer.camera.moveEnd.addEventListener(()=>setTimeout(loadBuildings,400));
 window.__cv=viewer;
