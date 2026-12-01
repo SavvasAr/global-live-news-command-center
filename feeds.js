@@ -1,0 +1,26 @@
+// Live public RSS/Atom feeds. cat: default category hints. lang: language. home: fallback for local-language feeds only.
+module.exports=[
+ {id:'bbc-world',name:'BBC News World',url:'https://feeds.bbci.co.uk/news/world/rss.xml',cat:['world']},
+ {id:'bbc-business',name:'BBC Business',url:'https://feeds.bbci.co.uk/news/business/rss.xml',cat:['economy']},
+ {id:'bbc-tech',name:'BBC Technology',url:'https://feeds.bbci.co.uk/news/technology/rss.xml',cat:['tech']},
+ {id:'aljazeera',name:'Al Jazeera',url:'https://www.aljazeera.com/xml/rss/all.xml',cat:['world']},
+ {id:'nyt-world',name:'New York Times World',url:'https://rss.nytimes.com/services/xml/rss/nyt/World.xml',cat:['world']},
+ {id:'nyt-business',name:'New York Times Business',url:'https://rss.nytimes.com/services/xml/rss/nyt/Business.xml',cat:['economy']},
+ {id:'nyt-tech',name:'New York Times Technology',url:'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml',cat:['tech']},
+ {id:'npr',name:'NPR World',url:'https://feeds.npr.org/1004/rss.xml',cat:['world']},
+ {id:'france24',name:'France 24',url:'https://www.france24.com/en/rss',cat:['world']},
+ {id:'dw',name:'Deutsche Welle',url:'https://rss.dw.com/rdf/rss-en-all',cat:['world']},
+ {id:'sky',name:'Sky News World',url:'https://feeds.skynews.com/feeds/rss/world.xml',cat:['world']},
+ {id:'cnbc',name:'CNBC World',url:'https://www.cnbc.com/id/100727362/device/rss/rss.html',cat:['economy']},
+ {id:'ars',name:'Ars Technica',url:'https://feeds.arstechnica.com/arstechnica/index',cat:['tech']},
+ {id:'nasa',name:'NASA',url:'https://www.nasa.gov/feed/',cat:['tech']},
+ {id:'japantimes',name:'The Japan Times',url:'https://www.japantimes.co.jp/feed/',cat:['world']},
+ {id:'scmp',name:'South China Morning Post',url:'https://www.scmp.com/rss/91/feed',cat:['world']},
+ {id:'abc-au',name:'ABC News Australia',url:'https://www.abc.net.au/news/feed/2942460/rss.xml',cat:['world']},
+ {id:'straits',name:'The Straits Times',url:'https://www.straitstimes.com/news/world/rss.xml',cat:['world']},
+ {id:'cbc',name:'CBC World',url:'https://www.cbc.ca/webfeed/rss/rss-world',cat:['world']},
+ {id:'batimes',name:'Buenos Aires Times',url:'https://www.batimes.com.ar/feed',cat:['world']},
+ {id:'iefimerida',name:'iefimerida.gr',url:'https://www.iefimerida.gr/rss.xml',cat:['world'],lang:'el',home:{name:'Αθήνα',lat:37.98,lon:23.73}},
+ {id:'in-gr',name:'in.gr',url:'https://www.in.gr/feed/',cat:['world'],lang:'el',home:{name:'Αθήνα',lat:37.98,lon:23.73}},
+ {id:'naftemporiki',name:'Naftemporiki',url:'https://www.naftemporiki.gr/feed/',cat:['economy'],lang:'el',home:{name:'Αθήνα',lat:37.98,lon:23.73}}
+];
