@@ -18,10 +18,21 @@ const MODES={
  SAT:{label:'SATELLITE',layers:()=>[tile(ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{max:19})]},
  DARK:{label:'DARK TACTICAL',layers:()=>[tile(ESRI+'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{max:16}),tile(ESRI+'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{max:16})]},
  TOPO:{label:'TOPOGRAPHIC',layers:()=>[tile(ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{max:17})]},
+ FLIR:{label:'FLIR / THERMAL',post:'flir',layers:()=>MODES.SAT.layers()},
+ NVG:{label:'NVG / NIGHT VISION',post:'nvg',layers:()=>MODES.SAT.layers()},
  BLUE:{label:'BLUE MARBLE',layers:()=>[tile('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/2004-08/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',{max:8}),tile(ESRI+'Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',{max:16})]}
 };
 let baseLayers=[],nightLayer=null;
-function setMode(k){baseLayers.forEach(l=>viewer.imageryLayers.remove(l,true));baseLayers=[];MODES[k].layers().forEach((p,i)=>{const l=viewer.imageryLayers.addImageryProvider(p,i);if(k==='BLUE'&&i===1)l.alpha=.35;baseLayers.push(l);});
+let postSt=null;
+const FLIR=`uniform sampler2D colorTexture;in vec2 v_textureCoordinates;
+void main(){vec4 c=texture(colorTexture,v_textureCoordinates);float l=dot(c.rgb,vec3(.299,.587,.114));l=clamp((l-.08)*1.5,0.,1.);
+vec3 a=vec3(0.,0.,.05),b=vec3(.35,0.,.5),d=vec3(.9,.15,.1),e=vec3(1.,.75,.1),f=vec3(1.);
+vec3 o=l<.25?mix(a,b,l/.25):l<.5?mix(b,d,(l-.25)/.25):l<.75?mix(d,e,(l-.5)/.25):mix(e,f,(l-.75)/.25);
+out_FragColor=vec4(o,1.);}`;
+function setPost(kind){if(postSt){scene.postProcessStages.remove(postSt);postSt=null;}globe.enableLighting=!kind&&state.night;document.body.classList.toggle('nvg',kind==='nvg');document.body.classList.toggle('flir',kind==='flir');
+ if(kind==='nvg'){postSt=C.PostProcessStageLibrary.createNightVisionStage();scene.postProcessStages.add(postSt);}
+ if(kind==='flir'){postSt=new C.PostProcessStage({fragmentShader:FLIR});scene.postProcessStages.add(postSt);}}
+function setMode(k){setPost(MODES[k].post);baseLayers.forEach(l=>viewer.imageryLayers.remove(l,true));baseLayers=[];MODES[k].layers().forEach((p,i)=>{const l=viewer.imageryLayers.addImageryProvider(p,i);if(k==='BLUE'&&i===1)l.alpha=.35;baseLayers.push(l);});
  if(nightLayer){viewer.imageryLayers.raiseToTop(nightLayer);}document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));}
 nightLayer=viewer.imageryLayers.addImageryProvider(tile('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',{max:8}));
 nightLayer.dayAlpha=0;nightLayer.nightAlpha=1;nightLayer.brightness=1.6;
@@ -32,10 +43,10 @@ viewer.camera.setView({destination:C.Cartesian3.fromDegrees(25,38,16e6)});
 const mk=()=>({pts:scene.primitives.add(new C.PointPrimitiveCollection()),lab:scene.primitives.add(new C.LabelCollection())});
 const L={news:mk(),gdelt:mk(),flights:mk(),sats:mk(),quakes:mk(),eonet:mk()};
 const state={news:true,gdelt:true,flights:true,mil:true,sats:true,quakes:true,eonet:true,night:true,tv:false};
-const LAYERDEF=[['news','NEWS · RSS','#d9922e'],['gdelt','GDELT EVENTS','#c9c06a'],['flights','FLIGHTS · ADS-B','#8fb4c8'],['mil','MILITARY AIR','#d64545'],['sats','SATELLITES · TLE','#b9c3cc'],['quakes','EARTHQUAKES · USGS','#c77dff'],['eonet','NASA EONET','#e0703a'],['night','CITY LIGHTS / TERMINATOR','#e8dca0'],['tv','LIVE TV','#888']];
+const LAYERDEF=[['news','NEWS · RSS','#d9922e'],['gdelt','GDELT EVENTS','#c9c06a'],['flights','FLIGHTS · ADS-B','#8fb4c8'],['mil','MILITARY AIR','#d64545'],['sats','SATELLITES · TLE','#b9c3cc'],['quakes','EARTHQUAKES · USGS','#c77dff'],['eonet','NASA EONET','#e0703a'],['night','CITY LIGHTS / TERMINATOR','#e8dca0'],['radar','WEATHER RADAR · RAINVIEWER','#6fa8dc'],['cp','CHOKEPOINTS (STATIC)','#e8e8e8'],['tv','LIVE TV','#888']];
 $('layers').innerHTML=LAYERDEF.map(([k,n,c])=>`<label class="ly"><input type="checkbox" data-k="${k}" ${state[k]?'checked':''}><i style="background:${c}"></i>${n}<em id="n-${k}">…</em></label>`).join('');
 const cnt=(k,v)=>{const e=$('n-'+k);if(e)e.textContent=v;};
-$('layers').onchange=e=>{const k=e.target.dataset.k;state[k]=e.target.checked;
+$('layers').onchange=e=>{const k=e.target.dataset.k;state[k]=e.target.checked;if(k==='radar')toggleRadar(state.radar);
  if(L[k]){L[k].pts.show=L[k].lab.show=state[k];}if(k==='flights'||k==='mil')applyFlightVis();
  if(k==='night'){globe.enableLighting=state.night;}
  if(k==='tv'){$('tv').classList.toggle('hidden',!state.tv);if(state.tv)buildTV();}};
@@ -47,7 +58,7 @@ function priColor(p){return p;}
 function openDossier(o){
  const rows=o.rows.map(([k,v])=>`<tr><td class="k">${esc(k)}</td><td class="v">${v}</td></tr>`).join('');
  $('dbody').innerHTML=`<div class="dh">Φάκελος Συμβάντος · INTEL BRIEF · ${esc(o.kind)}</div><div class="dt">${esc(o.title)}</div><span class="pri ${o.pri}">${o.pri}</span>
- <table><tr><td class="k">COORDINATES</td><td class="v">${ll(o.lat,o.lon)}<br>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</td></tr><tr><td class="k">TIME (ZULU)</td><td class="v">${o.t?fmtZ(o.t)+'<br>'+iso(o.t):'—'}</td></tr><tr><td class="k">SOURCE</td><td class="v">${esc(o.source)}</td></tr>${rows}${o.link?`<tr><td class="k">LINK</td><td class="v"><a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.slice(0,60))}</a></td></tr>`:''}</table>${o.sum?`<div class="sum">${esc(o.sum)}</div>`:''}<div class="sum" style="margin-top:10px;font-size:10px;color:var(--dim)">${esc(o.note||'')}</div>`;
+ <table><tr><td class="k">COORDINATES</td><td class="v">${fmtAll(o.lat,o.lon)}<br>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</td></tr><tr><td class="k">TIME (ZULU)</td><td class="v">${o.t?fmtZ(o.t)+'<br>'+iso(o.t):'—'}</td></tr><tr><td class="k">SOURCE</td><td class="v">${esc(o.source)}</td></tr>${rows}${o.link?`<tr><td class="k">LINK</td><td class="v"><a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.slice(0,60))}</a></td></tr>`:''}</table>${o.sum?`<div class="sum">${esc(o.sum)}</div>`:''}<div class="sum" style="margin-top:10px;font-size:10px;color:var(--dim)">${esc(o.note||'')}</div>`;
  $('dossier').classList.remove('hidden');
  viewer.camera.flyTo({destination:pos(o.lon,o.lat,o.h||1.6e6),duration:1.8});
 }
@@ -100,10 +111,10 @@ function satDossier(s){const g=s.cur||geo(s,new Date());if(!g)return;clearOrbit(
  openDossier({kind:'SATELLITE',title:s.o.OBJECT_NAME,lat:g.lat,lon:g.lon,t:Date.now(),source:'CelesTrak GP (OMM) · SGP4 propagation in browser',pri:s.g.includes('military')?'ELEVATED':'ROUTINE',link:'https://celestrak.org/NORAD/elements/gp.php?CATNR='+s.o.NORAD_CAT_ID+'&FORMAT=html',rows:[['NORAD ID',s.o.NORAD_CAT_ID],['INTL DES',esc(s.o.OBJECT_ID)],['ALTITUDE',Math.round(g.h/1000)+' km'],['VELOCITY',g.v?g.v.toFixed(2)+' km/s':'—'],['INCLINATION',(+s.o.INCLINATION).toFixed(2)+'°'],['PERIOD',per.toFixed(1)+' min'],['ELEMENT EPOCH',esc(s.o.EPOCH)],['GROUPS',esc(s.g.join(', '))]],note:'Orbit line = next full period from current elements.',h:Math.max(g.h*3.2,9e6)});}
 // ---------- picking ----------
 new C.ScreenSpaceEventHandler(scene.canvas).setInputAction(m=>{const p=scene.pick(m.position);if(!p||!p.id||!p.id.kind)return;const {kind,d}=p.id;
- if(kind==='news'||kind==='gdelt')newsDossier(kind==='gdelt'?{...d,source:d.domain,summary:'GDELT article ('+(d.country||'?')+', '+(d.lang||'')+'). Event position from place name in title.',cats:['gdelt'],brk:false}:d);else if(kind==='quake')quakeDossier(d);else if(kind==='eonet')eonetDossier(d);else if(kind==='air')airDossier(d);else if(kind==='sat')satDossier(d);},C.ScreenSpaceEventType.LEFT_CLICK);
+ if(kind==='cp')openDossier({kind:'CHOKEPOINT',title:d[0],lat:d[1],lon:d[2],t:null,source:'Static strategic reference list (not a live feed)',pri:'ROUTINE',rows:[],sum:d[3],h:9e5});else if(kind==='news'||kind==='gdelt')newsDossier(kind==='gdelt'?{...d,source:d.domain,summary:'GDELT article ('+(d.country||'?')+', '+(d.lang||'')+'). Event position from place name in title.',cats:['gdelt'],brk:false}:d);else if(kind==='quake')quakeDossier(d);else if(kind==='eonet')eonetDossier(d);else if(kind==='air')airDossier(d);else if(kind==='sat')satDossier(d);},C.ScreenSpaceEventType.LEFT_CLICK);
 // ---------- reticle / cursor ----------
 const hm=new C.ScreenSpaceEventHandler(scene.canvas);
-hm.setInputAction(m=>{const c=viewer.camera.pickEllipsoid(m.endPosition,globe.ellipsoid);if(!c){$('cursor').textContent='—';return;}const g=C.Cartographic.fromCartesian(c);$('cursor').textContent=ll(C.Math.toDegrees(g.latitude),C.Math.toDegrees(g.longitude));},C.ScreenSpaceEventType.MOUSE_MOVE);
+hm.setInputAction(m=>{const c=viewer.camera.pickEllipsoid(m.endPosition,globe.ellipsoid);if(!c){$('cursor').textContent='—';return;}const g=C.Cartographic.fromCartesian(c);{const la=C.Math.toDegrees(g.latitude),lo=C.Math.toDegrees(g.longitude);$('cursor').innerHTML=ll(la,lo)+' · '+dms(la,'N','S')+' '+dms(lo,'E','W')+' · MGRS '+mgrs(la,lo);}},C.ScreenSpaceEventType.MOUSE_MOVE);
 setInterval(()=>{const c=viewer.camera.pickEllipsoid(new C.Cartesian2(innerWidth/2,innerHeight/2),globe.ellipsoid);const h=viewer.camera.positionCartographic.height;$('ret').textContent=(c?(()=>{const g=C.Cartographic.fromCartesian(c);return ll(C.Math.toDegrees(g.latitude),C.Math.toDegrees(g.longitude));})():'OFF-GLOBE')+'  ALT '+(h>1e6?Math.round(h/1000)+' km':Math.round(h)+' m');},300);
 // ---------- clocks ----------
 const ZONES=[['WASHINGTON','America/New_York'],['LONDON','Europe/London'],['ATHENS','Europe/Athens'],['MOSCOW','Europe/Moscow'],['BEIJING','Asia/Shanghai']];
@@ -132,5 +143,27 @@ const every=(f,ms)=>{f();setInterval(f,ms);};
 every(loadNews,120e3);every(loadQuakes,120e3);every(loadEonet,10*6e4);every(loadMarkets,60e3);every(loadGdelt,6*6e4);every(loadFlightsGlobal,30e3);every(status,10e3);
 let sT=0;(function trySats(){loadSats().then(()=>{if(!satObjs.length&&++sT<30)setTimeout(trySats,20e3);});})();
 setInterval(loadFlightsView,25e3);viewer.camera.moveEnd.addEventListener(()=>setTimeout(loadFlightsView,300));
-setInterval(()=>{const h=viewer.camera.positionCartographic.height;const want=state.night&&h>1.2e6;if(nightLayer.show!==want)nightLayer.show=want;},400);
+setInterval(()=>{const h=viewer.camera.positionCartographic.height;const want=state.night&&h>1.2e6&&!postSt;if(nightLayer.show!==want)nightLayer.show=want;},400);
+// ---------- weather radar (RainViewer) ----------
+state.radar=false;let radarLayer=null;
+async function toggleRadar(on){if(!on){if(radarLayer){viewer.imageryLayers.remove(radarLayer,true);radarLayer=null;}cnt('radar','OFF');return;}
+ try{const j=await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();const f=j.radar.past[j.radar.past.length-1];
+  radarLayer=viewer.imageryLayers.addImageryProvider(new C.UrlTemplateImageryProvider({url:j.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png',maximumLevel:7}));radarLayer.alpha=.65;cnt('radar',iso(f.time*1000).slice(11,16)+'Z');}
+ catch(e){cnt('radar','ERR');}}
+setInterval(()=>{if(state.radar){toggleRadar(false).then(()=>toggleRadar(true));}},600e3);
+// ---------- chokepoints (static strategic reference data, not a live feed) ----------
+const CP=[['Strait of Hormuz',26.57,56.25,'~21% of global oil consumption transits; Iran / Oman. Narrowest shipping lanes about 3 km wide each way.'],['Suez Canal',30.46,32.35,'Links Mediterranean and Red Sea; Egypt. Roughly 12% of global trade.'],['Bab-el-Mandeb',12.58,43.33,'Red Sea southern gate between Yemen and Djibouti / Eritrea.'],['Bosphorus',41.12,29.05,'Black Sea to Marmara; Turkey; Montreux Convention governs warships.'],['Dardanelles',40.2,26.4,'Marmara to Aegean; Turkey.'],['Strait of Malacca',2.5,101.5,'Indian Ocean to South China Sea; busiest oil route to East Asia.'],['Singapore Strait',1.2,103.8,'Eastern end of Malacca route; major transshipment hub.'],['Strait of Gibraltar',35.96,-5.5,'Atlantic to Mediterranean; Spain / Morocco.'],['Panama Canal',9.08,-79.68,'Atlantic to Pacific; Panama.'],['Taiwan Strait',24.5,119.5,'Between China and Taiwan; key for semiconductor supply chain.'],['Danish Straits',55.7,12.7,'Baltic Sea outlet; Denmark / Sweden.'],['Cape of Good Hope',-34.36,18.47,'Alternative route around Africa when Suez / Red Sea is disrupted.'],['GIUK Gap',62,-18,'Greenland-Iceland-UK naval chokepoint into the North Atlantic.']];
+L.cp=mk();for(const c of CP)L.cp.pts.add({position:pos(c[2],c[1],0),...P('#e8e8e8',7),id:{kind:'cp',d:c}});
+state.cp=true;
+// ---------- coordinate formats ----------
+const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),m=Math.floor((a-d)*60),s=((a-d)*60-m)*60;return d+'°'+String(m).padStart(2,'0')+'\''+s.toFixed(1).padStart(4,'0')+'"'+(v>=0?p:n);};
+function mgrs(lat,lon){if(lat<-80||lat>84)return 'n/a (polar)';const a=6378137,f=1/298.257223563,k0=.9996,e2=f*(2-f),ep2=e2/(1-e2);let zone=Math.floor((lon+180)/6)+1;
+ if(lat>=56&&lat<64&&lon>=3&&lon<12)zone=32;const lon0=((zone-1)*6-180+3)*Math.PI/180,p=lat*Math.PI/180,l=lon*Math.PI/180;
+ const N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,Cc=ep2*Math.cos(p)**2,A=Math.cos(p)*(l-lon0);
+ const M=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));
+ let E=k0*N*(A+(1-T+Cc)*A**3/6+(5-18*T+T*T+72*Cc-58*ep2)*A**5/120)+500000;let Nn=k0*(M+N*Math.tan(p)*(A*A/2+(5-T+9*Cc+4*Cc*Cc)*A**4/24+(61-58*T+T*T+600*Cc-330*ep2)*A**6/720));if(lat<0)Nn+=1e7;
+ const bands='CDEFGHJKLMNPQRSTUVWXX',band=bands[Math.floor((lat+80)/8)];const setc=(zone-1)%3;const cols=['ABCDEFGH','JKLMNPQR','STUVWXYZ'][setc],rows='ABCDEFGHJKLMNPQRSTUV';
+ const c=cols[Math.floor(E/1e5)-1],r=rows[(Math.floor(Nn/1e5)+((zone%2)?0:5))%20];const z=(n)=>String(Math.floor(n%1e5)).padStart(5,'0');return zone+band+' '+c+r+' '+z(E)+' '+z(Nn);}
+const fmtAll=(la,lo)=>ll(la,lo)+'<br>'+dms(la,'N','S')+' '+dms(lo,'E','W')+'<br>MGRS '+mgrs(la,lo);
+window.__mgrs=mgrs;
 window.__ops={viewer,state,fl};
