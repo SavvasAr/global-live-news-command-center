@@ -32,3 +32,13 @@ a{color:var(--acc)}.sum{color:#a9b2bb;font-size:12px}
 body.nvg #cesium:after,body.flir #cesium:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
 body.nvg #reticle i{border-color:#6f6;}body.nvg #cesium:before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(rgba(80,255,80,.12) 1px,transparent 1px) 0 0/80px 80px,linear-gradient(90deg,rgba(80,255,80,.12) 1px,transparent 1px) 0 0/80px 80px}
 #cursor{right:360px;max-width:70vw}
+
+#kitbar{position:fixed;top:54px;left:248px;display:flex;gap:4px;z-index:5}#kitbar button{background:var(--panel);letter-spacing:.12em;font-size:10px}#kitbar button.on{border-color:var(--acc);background:#1d2a33}
+#kit{position:fixed;top:88px;left:248px;width:300px;max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);z-index:5;padding:8px;font-size:12px}
+#kit input[type=text],#kit input:not([type]),#kit input#rr{width:100%;background:#0a0c0e;color:var(--tx);border:1px solid var(--line);padding:4px;font:inherit}
+#kit .row{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:3px 0;border-bottom:1px solid #161b20}#kit .row span{color:var(--dim);font-size:10px;font-family:ui-monospace,monospace}#kit a{cursor:pointer;color:var(--acc)}
+#kit .sm,#kithint{font-size:11px;color:var(--dim);margin:6px 0}#kithint{position:fixed;top:88px;left:248px;background:var(--panel);border:1px solid var(--line);padding:6px 10px;z-index:5;color:var(--tx)}
+.chip{display:inline-block;border:1px solid var(--line);padding:1px 6px;margin:2px;font-size:11px}.chip b{cursor:pointer;margin-left:6px;color:var(--dim)}
+.seg2{display:flex;gap:4px;margin-bottom:6px}.seg2 button.on{border-color:var(--acc);background:#1d2a33}
+#alerttoast{position:fixed;top:60px;left:50%;transform:translate(-50%,-80px);background:#2a1414;border:1px solid var(--crit);padding:8px 14px;z-index:9;transition:transform .3s;max-width:520px}#alerttoast.on{transform:translate(-50%,0)}
+.exp{display:flex;gap:6px;margin-top:10px}
