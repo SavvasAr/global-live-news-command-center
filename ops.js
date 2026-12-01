@@ -195,3 +195,21 @@ function buildBeacons(){beac.removeAll();beacList=[];
  if(state.eonet)for(let i=0;i<L.eonet.pts.length;i++){const q=L.eonet.pts.get(i);const d=q.id&&q.id.d;if(d&&d.catId==='volcanoes')add(d.lon,d.lat,'#e0703a');}}
 setInterval(buildBeacons,20000);setTimeout(buildBeacons,8000);
 scene.preRender.addEventListener(()=>{const t=performance.now()/1000;for(const b of beacList){const k=((t+b.ph)%2)/2;b.p.pixelSize=8+k*34;b.p.outlineColor=C.Color.fromCssColorString(b.col).withAlpha(1-k);}});
+// ---------- 3D buildings (OpenStreetMap footprints via Overpass, extruded) ----------
+let bldPrim=null,bldKey='',bldBusy=false;const bldSt={n:0,msg:''};window.__bld=bldSt;
+async function loadBuildings(){const h=viewer.camera.positionCartographic.height;if(h>2200){if(bldPrim)bldPrim.show=false;return;}if(bldBusy)return;
+ const cp=viewer.camera.pickEllipsoid(new C.Cartesian2(innerWidth/2,innerHeight/2),globe.ellipsoid);if(!cp)return;const g=C.Cartographic.fromCartesian(cp);const la=C.Math.toDegrees(g.latitude),lo=C.Math.toDegrees(g.longitude);
+ const key=la.toFixed(3)+','+lo.toFixed(3);if(key===bldKey){if(bldPrim)bldPrim.show=true;return;}
+ const dy=0.0045,dx=dy/Math.cos(g.latitude);bldBusy=true;
+ try{const q=`[out:json][timeout:20];way["building"](${(la-dy).toFixed(5)},${(lo-dx).toFixed(5)},${(la+dy).toFixed(5)},${(lo+dx).toFixed(5)});out geom 1800;`;
+  const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if(!r.ok)throw new Error('overpass '+r.status);const j=await r.json();const inst=[];
+  for(const w of j.elements){if(!w.geometry||w.geometry.length<4)continue;const t=w.tags||{};let ht=parseFloat(t.height);if(!(ht>0))ht=(parseFloat(t['building:levels'])||2)*3.2;ht=Math.min(ht,300);
+   const flat=[];for(const p of w.geometry)flat.push(p.lon,p.lat);
+   inst.push(new C.GeometryInstance({geometry:new C.PolygonGeometry({polygonHierarchy:new C.PolygonHierarchy(C.Cartesian3.fromDegreesArray(flat)),height:0,extrudedHeight:ht,vertexFormat:C.PerInstanceColorAppearance.VERTEX_FORMAT}),attributes:{color:C.ColorGeometryInstanceAttribute.fromColor(C.Color.fromHsl(.58,.12,.55+Math.min(ht,60)/300,.92))}}));}
+  if(bldPrim)scene.primitives.remove(bldPrim);bldPrim=null;
+  if(inst.length){bldPrim=scene.primitives.add(new C.Primitive({geometryInstances:inst,appearance:new C.PerInstanceColorAppearance({translucent:true,closed:true}),asynchronous:true}));}
+  bldKey=key;bldSt.n=inst.length;bldSt.msg='ok';
+ }catch(e){bldSt.msg=String(e.message||e);}bldBusy=false;}
+viewer.camera.moveEnd.addEventListener(()=>setTimeout(loadBuildings,400));
+window.__cv=viewer;
