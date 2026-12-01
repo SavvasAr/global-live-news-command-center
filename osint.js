@@ -29,7 +29,7 @@ let sats=[],satsAt=0;
 const KEEP=['OBJECT_NAME','OBJECT_ID','EPOCH','MEAN_MOTION','ECCENTRICITY','INCLINATION','RA_OF_ASC_NODE','ARG_OF_PERICENTER','MEAN_ANOMALY','EPHEMERIS_TYPE','CLASSIFICATION_TYPE','NORAD_CAT_ID','ELEMENT_SET_NO','REV_AT_EPOCH','BSTAR','MEAN_MOTION_DOT','MEAN_MOTION_DDOT'];
 async function refreshSats(){
   const map=new Map();let okG=0,t0=Date.now();
-  for(const g of GROUPS){try{const r=await get('https://celestrak.org/NORAD/elements/gp.php?GROUP='+g+'&FORMAT=json',20000);const arr=JSON.parse(r.text);okG++;
+  for(const g of GROUPS){try{const r=await get('https://celestrak.org/NORAD/elements/gp.php?GROUP='+g+'&FORMAT=json',45000);const arr=JSON.parse(r.text);okG++;
     for(const o of arr){if(map.has(o.NORAD_CAT_ID)){map.get(o.NORAD_CAT_ID).g.push(g);continue;}const x={};for(const k of KEEP)x[k]=o[k];x.g=[g];map.set(o.NORAD_CAT_ID,x);}}catch(e){S['celestrak:'+g]={ok:false,err:String(e.message),at:Date.now()};}
     await new Promise(r=>setTimeout(r,600));}
   if(map.size){sats=[...map.values()];satsAt=Date.now();rec('celestrak',true,Date.now()-t0,{count:sats.length,groups:okG+'/'+GROUPS.length});}
@@ -39,6 +39,12 @@ async function refreshSats(){
 function normOS(s){return {id:s[0],callsign:(s[1]||'').trim(),country:s[2],lon:s[5],lat:s[6],alt:s[13]??s[7],gs:s[9],track:s[10],vr:s[11],ground:!!s[8],t:(s[4]||0)*1000,src:'OpenSky'};}
 function normAdsb(a,src){if(typeof a.lat!=='number'||typeof a.lon!=='number')return null;const g=a.alt_baro==='ground';
   return {id:a.hex,callsign:(a.flight||'').trim(),reg:a.r,type:a.t,lon:a.lon,lat:a.lat,alt:g?0:(typeof a.alt_baro==='number'?a.alt_baro*0.3048:null),gs:typeof a.gs==='number'?a.gs*0.514444:null,track:a.track,vr:typeof a.baro_rate==='number'?a.baro_rate*0.00508:null,ground:g,mil:!!(a.dbFlags&1),squawk:a.squawk,t:Date.now()-((a.seen||0)*1000),src};}
+
+async function adsbPoint(lat,lon,nm,to=9000){
+  if(Date.now()>(adsbLolDown||0)){try{const r=await getJSON('adsb.lol',`https://api.adsb.lol/v2/point/${lat}/${lon}/${nm}`,to);return {...r,prov:'adsb.lol'};}catch(e){adsbLolDown=Date.now()+90e3;}}
+  const r=await getJSON('adsb.fi',`https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/${nm}`,to);return {...r,prov:'adsb.fi'};
+}
+let adsbLolDown=0;
 let osFailUntil=0;
 const fcache=new Map();
 async function flightsView(q){
@@ -53,8 +59,8 @@ async function flightsView(q){
   }
   if(!out){
     const lat=(lamin+lamax)/2,lon=(lomin+lomax)/2;const nm=Math.min(250,Math.max(30,Math.hypot((lamax-lamin)*60,(lomax-lomin)*60*Math.cos(lat*Math.PI/180))/2));
-    const r=await getJSON('adsb.lol',`https://api.adsb.lol/v2/point/${lat.toFixed(3)}/${lon.toFixed(3)}/${Math.round(nm)}`,9000);
-    out={provider:'adsb.lol (ADS-B)',ms:r.ms,ac:(r.j.ac||[]).map(a=>normAdsb(a,'adsb.lol')).filter(Boolean)};rec('adsb.lol',true,r.ms,{count:out.ac.length});
+    const r=await adsbPoint(lat.toFixed(3),lon.toFixed(3),Math.round(nm));
+    out={provider:r.prov+' (ADS-B)',ms:r.ms,ac:(r.j.ac||r.j.aircraft||[]).map(a=>normAdsb(a,r.prov)).filter(Boolean)};rec(r.prov,true,r.ms,{count:out.ac.length});
   }
   fcache.set(key,{at:Date.now(),v:out});if(fcache.size>60)fcache.delete(fcache.keys().next().value);return out;
 }
@@ -62,8 +68,8 @@ const HUBS=[[51,0],[50,10],[40,-74],[34,-118],[41,-88],[33,-84],[25,55],[35,139]
 let hubAc=new Map(),mil=[],hubI=0,milAt=0,flightMeta={};
 async function refreshHubs(){
   // 4 hubs per cycle, full rotation every ~5 cycles
-  for(let k=0;k<4;k++){const h=HUBS[hubI++%HUBS.length];try{const r=await getJSON('adsb.lol',`https://api.adsb.lol/v2/point/${h[0]}/${h[1]}/250`,9000);
-    for(const a of r.j.ac||[]){const n=normAdsb(a,'adsb.lol');if(n)hubAc.set(n.id,n);}rec('adsb.lol',true,r.ms,{count:hubAc.size});}catch(e){}}
+  for(let k=0;k<4;k++){const h=HUBS[hubI++%HUBS.length];try{const r=await adsbPoint(h[0],h[1],250);
+    for(const a of r.j.ac||r.j.aircraft||[]){const n=normAdsb(a,r.prov);if(n)hubAc.set(n.id,n);}rec(r.prov,true,r.ms,{count:hubAc.size});}catch(e){}}
   const cut=Date.now()-120e3;for(const [k,v] of hubAc)if(v.t<cut)hubAc.delete(k);
 }
 async function refreshMil(){try{const r=await getJSON('adsb.lol-mil','https://api.adsb.lol/v2/mil',15000);mil=(r.j.ac||[]).map(a=>normAdsb(a,'adsb.lol/mil')).filter(Boolean).map(a=>({...a,mil:true}));milAt=Date.now();rec('adsb.lol-mil',true,r.ms,{count:mil.length});}catch(e){}}
@@ -94,7 +100,7 @@ async function refreshGdelt(){try{const q=encodeURIComponent('(war OR conflict O
 let locFn=()=>null;
 function start(o={}){if(o.locate)locFn=o.locate;
   const sched=(fn,ms,delay=0)=>{setTimeout(()=>{fn().catch(()=>{});setInterval(()=>fn().catch(()=>{}),ms);},delay);};
-  sched(refreshQuakes,60e3,500);sched(refreshEonet,10*60e3,1500);sched(refreshSats,3*3600e3,3000);sched(refreshMil,20e3,2500);sched(refreshHubs,30e3,4000);sched(refreshMarkets,60e3,2000);sched(refreshGdelt,6*60e3,6000);
+  sched(refreshQuakes,60e3,500);sched(refreshEonet,10*60e3,1500);sched(refreshSats,3*3600e3,3000);sched(refreshMil,20e3,2500);sched(refreshHubs,30e3,4000);sched(refreshMarkets,60e3,2000);sched(refreshGdelt,10*60e3,6000);
 }
 const json=(res,o,code=200)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(o));};
 async function handle(req,res,u,extra){
@@ -109,7 +115,7 @@ async function handle(req,res,u,extra){
     if(p==='/api/osint/flights/global'){const all=new Map(hubAc);for(const m of mil)all.set(m.id,m);return json(res,{at:Date.now(),provider:'adsb.lol (ADS-B) hub grid + military',ac:[...all.values()]}),true;}
     if(p==='/api/osint/flights'){const r=await flightsView(q);return json(res,{at:Date.now(),...r}),true;}
     if(p==='/api/osint/status'){return json(res,{now:Date.now(),sources:S,feeds:extra.feedStatus()}),true;}
-  }catch(e){return json(res,{error:String(e.message)},502),true;}
+  }catch(e){return json(res,{error:String(e.message),ac:[],items:[],provider:'unavailable'},200),true;}
   return json(res,{error:'not found'},404),true;
 }
 module.exports={start,handle};
