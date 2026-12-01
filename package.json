@@ -1,4 +1,1 @@
-{"name":"global-live-news-command-center","version":"1.0.0","private":true,
-"scripts":{"build":"node build.mjs","start":"node server.js"},
-"engines":{"node":">=18"},
-"dependencies":{"globe.gl":"^2.45.0","three":"*","three-globe":"*","world-countries":"*","all-the-cities":"*","esbuild":"*"}}
+{"name":"global-live-news-command-center","version":"2.0.0","private":true,"scripts":{"build":"node build.mjs","start":"node server.js"},"engines":{"node":">=18"},"dependencies":{"all-the-cities":"*","cesium":"*","esbuild":"*","globe.gl":"^2.45.0","satellite.js":"6.0.1","three":"*","three-globe":"*","world-countries":"*"}}
