@@ -1,4 +1,5 @@
 import * as sat from 'satellite.js';
+import kit from './kit.js';
 const C=window.Cesium;const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const api=async p=>{const t=performance.now();const r=await fetch(p,{credentials:'same-origin'});if(r.status===401){location.href='/';throw 0;}if(!r.ok)throw new Error(p+' '+r.status);const j=await r.json();j._ms=Math.round(performance.now()-t);return j;};
@@ -10,6 +11,7 @@ const tile=(url,o={})=>new C.UrlTemplateImageryProvider({url,maximumLevel:o.max?
 const ESRI='https://services.arcgisonline.com/ArcGIS/rest/services/';
 const viewer=new C.Viewer('cesium',{baseLayer:false,baseLayerPicker:false,geocoder:false,homeButton:false,sceneModePicker:false,navigationHelpButton:false,animation:false,timeline:false,fullscreenButton:false,infoBox:false,selectionIndicator:false,requestRenderMode:false,msaaSamples:1});
 const scene=viewer.scene,globe=scene.globe;
+const state={news:true,gdelt:true,flights:true,mil:true,sats:true,quakes:true,eonet:true,night:true,tv:false};
 globe.enableLighting=true;globe.showGroundAtmosphere=true;globe.baseColor=C.Color.fromCssColorString('#05070a');globe.depthTestAgainstTerrain=false;
 scene.skyAtmosphere.show=true;scene.highDynamicRange=false;scene.fog.enabled=true;
 viewer.clock.currentTime=C.JulianDate.now();viewer.clock.shouldAnimate=true;viewer.clock.multiplier=1;
@@ -42,7 +44,6 @@ viewer.camera.setView({destination:C.Cartesian3.fromDegrees(25,38,16e6)});
 // ---------- primitives ----------
 const mk=()=>({pts:scene.primitives.add(new C.PointPrimitiveCollection()),lab:scene.primitives.add(new C.LabelCollection())});
 const L={news:mk(),gdelt:mk(),flights:mk(),sats:mk(),quakes:mk(),eonet:mk()};
-const state={news:true,gdelt:true,flights:true,mil:true,sats:true,quakes:true,eonet:true,night:true,tv:false};
 const LAYERDEF=[['news','NEWS · RSS','#d9922e'],['gdelt','GDELT EVENTS','#c9c06a'],['flights','FLIGHTS · ADS-B','#8fb4c8'],['mil','MILITARY AIR','#d64545'],['sats','SATELLITES · TLE','#b9c3cc'],['quakes','EARTHQUAKES · USGS','#c77dff'],['eonet','NASA EONET','#e0703a'],['night','CITY LIGHTS / TERMINATOR','#e8dca0'],['radar','WEATHER RADAR · RAINVIEWER','#6fa8dc'],['cp','CHOKEPOINTS (STATIC)','#e8e8e8'],['tv','LIVE TV','#888']];
 $('layers').innerHTML=LAYERDEF.map(([k,n,c])=>`<label class="ly"><input type="checkbox" data-k="${k}" ${state[k]?'checked':''}><i style="background:${c}"></i>${n}<em id="n-${k}">…</em></label>`).join('');
 const cnt=(k,v)=>{const e=$('n-'+k);if(e)e.textContent=v;};
@@ -55,10 +56,11 @@ const pos=(lo,la,h=0)=>C.Cartesian3.fromDegrees(lo,la,h);
 // ---------- dossier ----------
 const hud={t:null};
 function priColor(p){return p;}
-function openDossier(o){
+let curDoss=null;
+function openDossier(o){curDoss=o;
  const rows=o.rows.map(([k,v])=>`<tr><td class="k">${esc(k)}</td><td class="v">${v}</td></tr>`).join('');
  $('dbody').innerHTML=`<div class="dh">Φάκελος Συμβάντος · INTEL BRIEF · ${esc(o.kind)}</div><div class="dt">${esc(o.title)}</div><span class="pri ${o.pri}">${o.pri}</span>
- <table><tr><td class="k">COORDINATES</td><td class="v">${fmtAll(o.lat,o.lon)}<br>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</td></tr><tr><td class="k">TIME (ZULU)</td><td class="v">${o.t?fmtZ(o.t)+'<br>'+iso(o.t):'—'}</td></tr><tr><td class="k">SOURCE</td><td class="v">${esc(o.source)}</td></tr>${rows}${o.link?`<tr><td class="k">LINK</td><td class="v"><a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.slice(0,60))}</a></td></tr>`:''}</table>${o.sum?`<div class="sum">${esc(o.sum)}</div>`:''}<div class="sum" style="margin-top:10px;font-size:10px;color:var(--dim)">${esc(o.note||'')}</div>`;
+ <table><tr><td class="k">COORDINATES</td><td class="v">${fmtAll(o.lat,o.lon)}<br>${o.lat.toFixed(5)}, ${o.lon.toFixed(5)}</td></tr><tr><td class="k">TIME (ZULU)</td><td class="v">${o.t?fmtZ(o.t)+'<br>'+iso(o.t):'—'}</td></tr><tr><td class="k">SOURCE</td><td class="v">${esc(o.source)}</td></tr>${rows}${o.link?`<tr><td class="k">LINK</td><td class="v"><a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.slice(0,60))}</a></td></tr>`:''}</table>${o.sum?`<div class="sum">${esc(o.sum)}</div>`:''}<div class="sum" style="margin-top:10px;font-size:10px;color:var(--dim)">${esc(o.note||'')}</div><div class="exp"><button id="dexh">EXPORT BRIEF · HTML</button><button id="dexj">EXPORT · JSON</button></div>`;
  $('dossier').classList.remove('hidden');
  viewer.camera.flyTo({destination:pos(o.lon,o.lat,o.h||1.6e6),duration:1.8});
 }
@@ -68,17 +70,17 @@ const sizeFor=n=>n.brk?9:6;
 let newsItems=[];
 async function loadNews(){try{const j=await api('/api/news');L.news.pts.removeAll();L.news.lab.removeAll();newsItems=j.items.filter(i=>i.loc&&!i.quake);
  for(const n of newsItems){const age=(Date.now()-n.t)/36e5;const col=n.brk?'#d64545':age<1?'#d9922e':'#c9a86a';L.news.pts.add({position:pos(n.loc.lon,n.loc.lat,0),...P(col,sizeFor(n)),id:{kind:'news',d:n},scaleByDistance:new C.NearFarScalar(1e6,1.4,2e7,.6)});}
- cnt('news',newsItems.length);buildTicker(j.items);}catch(e){cnt('news','ERR');}}
+ cnt('news',newsItems.length);buildTicker(j.items);window.__kitCheck&&window.__kitCheck(j.items.filter(n=>!n.quake).map(n=>({kind:'news',id:n.id,title:n.title,t:n.t,open:()=>n.loc?newsDossier(n):window.open(n.link,'_blank')})));window.__applyTime&&window.__applyTime();}catch(e){cnt('news','ERR');}}
 function newsDossier(n){openDossier({kind:'NEWS',title:n.title,lat:n.loc.lat,lon:n.loc.lon,t:n.t,source:n.source,pri:n.brk?'HIGH':'ROUTINE',link:n.link,sum:n.summary,rows:[['LOCATION',esc(n.loc.name)],['CATEGORIES',esc(n.cats.join(', '))]],note:'Position = place name found in the headline (gazetteer match), not publisher-supplied coordinates.',h:1.8e6});}
 function buildTicker(items){const top=items.filter(i=>!i.quake).slice(0,50);$('tkt').innerHTML=top.map((n,i)=>`<span data-i="${i}"><b>${esc(n.source)}</b>${esc(n.title)}</span>`).join('');$('tkt').onclick=e=>{const s=e.target.closest('span');if(!s)return;const n=top[+s.dataset.i];if(n.loc)newsDossier(n);else window.open(n.link,'_blank');};}
 // ---------- GDELT ----------
-async function loadGdelt(){try{const j=await api('/api/osint/gdelt');L.gdelt.pts.removeAll();const it=j.items.filter(i=>i.loc);for(const n of it)L.gdelt.pts.add({position:pos(n.loc.lon,n.loc.lat,0),...P('#c9c06a',5),id:{kind:'gdelt',d:n}});cnt('gdelt',it.length+'/'+j.items.length);}catch(e){cnt('gdelt','ERR');}}
+async function loadGdelt(){try{const j=await api('/api/osint/gdelt');L.gdelt.pts.removeAll();const it=j.items.filter(i=>i.loc);for(const n of it)L.gdelt.pts.add({position:pos(n.loc.lon,n.loc.lat,0),...P('#c9c06a',5),id:{kind:'gdelt',d:n}});cnt('gdelt',it.length+'/'+j.items.length);window.__applyTime&&window.__applyTime();}catch(e){cnt('gdelt','ERR');}}
 // ---------- quakes / eonet ----------
 const qPri=m=>m>=7?'CRITICAL':m>=6?'HIGH':m>=5?'ELEVATED':'ROUTINE';
-async function loadQuakes(){try{const j=await api('/api/osint/quakes');L.quakes.pts.removeAll();for(const q of j.items)L.quakes.pts.add({position:pos(q.lon,q.lat,0),...P('#c77dff',Math.max(4,q.mag*2.2)),id:{kind:'quake',d:q}});cnt('quakes',j.items.length);}catch(e){cnt('quakes','ERR');}}
+async function loadQuakes(){try{const j=await api('/api/osint/quakes');L.quakes.pts.removeAll();for(const q of j.items)L.quakes.pts.add({position:pos(q.lon,q.lat,0),...P('#c77dff',Math.max(4,q.mag*2.2)),id:{kind:'quake',d:q}});cnt('quakes',j.items.length);window.__applyTime&&window.__applyTime();window.__kitCheck&&window.__kitCheck(j.items.map(q=>({kind:'quake',id:q.id,title:'M'+q.mag.toFixed(1)+' '+q.place,t:q.t,open:()=>quakeDossier(q)})));}catch(e){cnt('quakes','ERR');}}
 function quakeDossier(q){openDossier({kind:'SEISMIC',title:'M'+q.mag.toFixed(1)+' · '+q.place,lat:q.lat,lon:q.lon,t:q.t,source:'USGS Earthquake Hazards Program',pri:qPri(q.mag),link:q.url,rows:[['MAGNITUDE',q.mag.toFixed(1)],['DEPTH',q.depth.toFixed(1)+' km'],['TSUNAMI FLAG',q.tsunami?'YES':'no'],['USGS ALERT',esc(q.alert||'—')]],note:'Priority from magnitude: ≥7 critical, ≥6 high, ≥5 elevated.',h:1.2e6});}
 const EC={wildfires:['#e0703a','HIGH'],volcanoes:['#d64545','HIGH'],severeStorms:['#6fa8dc','ELEVATED'],floods:['#4a90c8','ELEVATED'],seaLakeIce:['#9ec9d9','ROUTINE'],earthquakes:['#c77dff','ELEVATED'],landslides:['#a6845a','ELEVATED'],drought:['#c9a86a','ROUTINE'],dustHaze:['#b79e7a','ROUTINE'],snow:['#cfd8de','ROUTINE'],tempExtremes:['#e8a05a','ELEVATED']};
-async function loadEonet(){try{const j=await api('/api/osint/eonet');L.eonet.pts.removeAll();for(const e of j.items){const c=EC[e.catId]||['#e0703a','ELEVATED'];e.pri=c[1];L.eonet.pts.add({position:pos(e.lon,e.lat,0),...P(c[0],e.catId==='volcanoes'?8:6),id:{kind:'eonet',d:e}});}cnt('eonet',j.items.length);}catch(e){cnt('eonet','ERR');}}
+async function loadEonet(){try{const j=await api('/api/osint/eonet');L.eonet.pts.removeAll();for(const e of j.items){const c=EC[e.catId]||['#e0703a','ELEVATED'];e.pri=c[1];L.eonet.pts.add({position:pos(e.lon,e.lat,0),...P(c[0],e.catId==='volcanoes'?8:6),id:{kind:'eonet',d:e}});}cnt('eonet',j.items.length);window.__applyTime&&window.__applyTime();window.__kitCheck&&window.__kitCheck(j.items.map(e=>({kind:'eonet',id:e.id,title:e.title,t:e.t,open:()=>eonetDossier(e)})));}catch(e){cnt('eonet','ERR');}}
 function eonetDossier(e){openDossier({kind:'NASA EONET · '+e.cat.toUpperCase(),title:e.title,lat:e.lat,lon:e.lon,t:e.t,source:'NASA EONET v3 (open events)',pri:e.pri,link:e.url,rows:[['CATEGORY',esc(e.cat)],['MAGNITUDE',e.mag!=null?e.mag+' '+esc(e.magUnit||''):'—']],note:'Priority is a fixed per-category heuristic (EONET provides no severity).',h:1.2e6});}
 // ---------- flights ----------
 const fl=new Map();let flProv='—';
@@ -110,7 +112,7 @@ function satDossier(s){const g=s.cur||geo(s,new Date());if(!g)return;clearOrbit(
  orbitEnt=viewer.entities.add({polyline:{positions:C.Cartesian3.fromDegreesArrayHeights(pts),width:1.2,material:C.Color.fromCssColorString('#8fb4c8').withAlpha(.8)}});
  openDossier({kind:'SATELLITE',title:s.o.OBJECT_NAME,lat:g.lat,lon:g.lon,t:Date.now(),source:'CelesTrak GP (OMM) · SGP4 propagation in browser',pri:s.g.includes('military')?'ELEVATED':'ROUTINE',link:'https://celestrak.org/NORAD/elements/gp.php?CATNR='+s.o.NORAD_CAT_ID+'&FORMAT=html',rows:[['NORAD ID',s.o.NORAD_CAT_ID],['INTL DES',esc(s.o.OBJECT_ID)],['ALTITUDE',Math.round(g.h/1000)+' km'],['VELOCITY',g.v?g.v.toFixed(2)+' km/s':'—'],['INCLINATION',(+s.o.INCLINATION).toFixed(2)+'°'],['PERIOD',per.toFixed(1)+' min'],['ELEMENT EPOCH',esc(s.o.EPOCH)],['GROUPS',esc(s.g.join(', '))]],note:'Orbit line = next full period from current elements.',h:Math.max(g.h*3.2,9e6)});}
 // ---------- picking ----------
-new C.ScreenSpaceEventHandler(scene.canvas).setInputAction(m=>{const p=scene.pick(m.position);if(!p||!p.id||!p.id.kind)return;const {kind,d}=p.id;
+new C.ScreenSpaceEventHandler(scene.canvas).setInputAction(m=>{if(window.__tool)return;const p=scene.pick(m.position);if(!p||!p.id||!p.id.kind)return;const {kind,d}=p.id;
  if(kind==='cp')openDossier({kind:'CHOKEPOINT',title:d[0],lat:d[1],lon:d[2],t:null,source:'Static strategic reference list (not a live feed)',pri:'ROUTINE',rows:[],sum:d[3],h:9e5});else if(kind==='news'||kind==='gdelt')newsDossier(kind==='gdelt'?{...d,source:d.domain,summary:'GDELT article ('+(d.country||'?')+', '+(d.lang||'')+'). Event position from place name in title.',cats:['gdelt'],brk:false}:d);else if(kind==='quake')quakeDossier(d);else if(kind==='eonet')eonetDossier(d);else if(kind==='air')airDossier(d);else if(kind==='sat')satDossier(d);},C.ScreenSpaceEventType.LEFT_CLICK);
 // ---------- reticle / cursor ----------
 const hm=new C.ScreenSpaceEventHandler(scene.canvas);
@@ -166,4 +168,5 @@ function mgrs(lat,lon){if(lat<-80||lat>84)return 'n/a (polar)';const a=6378137,f
  const c=cols[Math.floor(E/1e5)-1],r=rows[(Math.floor(Nn/1e5)+((zone%2)?0:5))%20];const z=(n)=>String(Math.floor(n%1e5)).padStart(5,'0');return zone+band+' '+c+r+' '+z(E)+' '+z(Nn);}
 const fmtAll=(la,lo)=>ll(la,lo)+'<br>'+dms(la,'N','S')+' '+dms(lo,'E','W')+'<br>MGRS '+mgrs(la,lo);
 window.__mgrs=mgrs;
-window.__ops={viewer,state,fl};
+window.__ops={viewer,state,fl,L,openDossier,cur:()=>curDoss};
+kit(window.__ops);
