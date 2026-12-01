@@ -37,7 +37,7 @@ $('layers').innerHTML=LAYERDEF.map(([k,n,c])=>`<label class="ly"><input type="ch
 const cnt=(k,v)=>{const e=$('n-'+k);if(e)e.textContent=v;};
 $('layers').onchange=e=>{const k=e.target.dataset.k;state[k]=e.target.checked;
  if(L[k]){L[k].pts.show=L[k].lab.show=state[k];}if(k==='flights'||k==='mil')applyFlightVis();
- if(k==='night'){globe.enableLighting=state.night;nightLayer.show=state.night;}
+ if(k==='night'){globe.enableLighting=state.night;}
  if(k==='tv'){$('tv').classList.toggle('hidden',!state.tv);if(state.tv)buildTV();}};
 const P=(h,s)=>({color:C.Color.fromCssColorString(h),pixelSize:s,outlineColor:C.Color.BLACK.withAlpha(.6),outlineWidth:1});
 const pos=(lo,la,h=0)=>C.Cartesian3.fromDegrees(lo,la,h);
@@ -129,4 +129,5 @@ const every=(f,ms)=>{f();setInterval(f,ms);};
 every(loadNews,120e3);every(loadQuakes,120e3);every(loadEonet,10*6e4);every(loadMarkets,60e3);every(loadGdelt,6*6e4);every(loadFlightsGlobal,30e3);every(status,10e3);
 let sT=0;(function trySats(){loadSats().then(()=>{if(!satObjs.length&&++sT<30)setTimeout(trySats,20e3);});})();
 setInterval(loadFlightsView,25e3);viewer.camera.moveEnd.addEventListener(()=>setTimeout(loadFlightsView,300));
+setInterval(()=>{const h=viewer.camera.positionCartographic.height;const want=state.night&&h>1.2e6;if(nightLayer.show!==want)nightLayer.show=want;},400);
 window.__ops={viewer,state,fl};
