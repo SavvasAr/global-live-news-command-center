@@ -186,3 +186,12 @@ function updTrails(){const h=viewer.camera.positionCartographic.height;const on=
    if(!f.tr)f.tr=trailPC.add({positions:pts,width:1,material:C.Material.fromType('Color',{color:col.withAlpha(.4)})});else f.tr.positions=pts;f.tr.show=true;}
  }}
 setInterval(updTrails,4000);setTimeout(updTrails,6000);
+// ---------- pulsing beacons (breaking news, M4.5+ quakes, volcano/wildfire severity) ----------
+const beac=scene.primitives.add(new C.PointPrimitiveCollection());let beacList=[];
+function buildBeacons(){beac.removeAll();beacList=[];
+ const add=(lo,la,col)=>{const p=beac.add({position:pos(lo,la,0),pixelSize:10,color:C.Color.TRANSPARENT,outlineColor:C.Color.fromCssColorString(col),outlineWidth:2,disableDepthTestDistance:Number.POSITIVE_INFINITY});beacList.push({p,col,ph:Math.random()*2});};
+ if(state.news)for(let i=0;i<L.news.pts.length;i++){const q=L.news.pts.get(i);const d=q.id&&q.id.d;if(d&&d.brk&&d.loc)add(d.loc.lon,d.loc.lat,'#d64545');}
+ if(state.quakes)for(let i=0;i<L.quakes.pts.length;i++){const q=L.quakes.pts.get(i);const d=q.id&&q.id.d;if(d&&d.mag>=4.5)add(d.lon,d.lat,'#c77dff');}
+ if(state.eonet)for(let i=0;i<L.eonet.pts.length;i++){const q=L.eonet.pts.get(i);const d=q.id&&q.id.d;if(d&&d.catId==='volcanoes')add(d.lon,d.lat,'#e0703a');}}
+setInterval(buildBeacons,20000);setTimeout(buildBeacons,8000);
+scene.preRender.addEventListener(()=>{const t=performance.now()/1000;for(const b of beacList){const k=((t+b.ph)%2)/2;b.p.pixelSize=8+k*34;b.p.outlineColor=C.Color.fromCssColorString(b.col).withAlpha(1-k);}});
