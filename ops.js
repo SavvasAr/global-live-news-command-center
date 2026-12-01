@@ -83,10 +83,10 @@ const EC={wildfires:['#e0703a','HIGH'],volcanoes:['#d64545','HIGH'],severeStorms
 async function loadEonet(){try{const j=await api('/api/osint/eonet');L.eonet.pts.removeAll();for(const e of j.items){const c=EC[e.catId]||['#e0703a','ELEVATED'];e.pri=c[1];L.eonet.pts.add({position:pos(e.lon,e.lat,0),...P(c[0],e.catId==='volcanoes'?8:6),id:{kind:'eonet',d:e}});}cnt('eonet',j.items.length);window.__applyTime&&window.__applyTime();window.__kitCheck&&window.__kitCheck(j.items.map(e=>({kind:'eonet',id:e.id,title:e.title,t:e.t,open:()=>eonetDossier(e)})));}catch(e){cnt('eonet','ERR');}}
 function eonetDossier(e){openDossier({kind:'NASA EONET · '+e.cat.toUpperCase(),title:e.title,lat:e.lat,lon:e.lon,t:e.t,source:'NASA EONET v3 (open events)',pri:e.pri,link:e.url,rows:[['CATEGORY',esc(e.cat)],['MAGNITUDE',e.mag!=null?e.mag+' '+esc(e.magUnit||''):'—']],note:'Priority is a fixed per-category heuristic (EONET provides no severity).',h:1.2e6});}
 // ---------- flights ----------
-const fl=new Map();let flProv='—';
+var trailPC;const fl=new Map();let flProv='—';
 function applyFlightVis(){for(const f of fl.values())if(f.pt)f.pt.show=state.flights&&(state.mil||!f.mil)&&(f.mil?state.mil:true);}
 function upsertFlights(arr){const now=Date.now();for(const a of arr){if(a.lat==null)continue;let f=fl.get(a.id);const alt=a.alt||0;if(!f){f={pt:L.flights.pts.add({position:pos(a.lon,a.lat,alt),...P(a.mil?'#d64545':'#8fb4c8',a.mil?5:3),id:{kind:'air'}}),};f.pt.id={kind:'air',d:f};fl.set(a.id,f);}Object.assign(f,a,{seenAt:now,t0:now});f.pt.show=a.ground?false:(a.mil?state.mil:state.flights);}
- for(const [k,f] of fl)if(now-f.seenAt>150e3){L.flights.pts.remove(f.pt);fl.delete(k);}cnt('flights',[...fl.values()].filter(f=>!f.ground&&!f.mil).length);cnt('mil',[...fl.values()].filter(f=>f.mil).length);}
+ for(const [k,f] of fl)if(now-f.seenAt>150e3){L.flights.pts.remove(f.pt);if(f.vec)trailPC.remove(f.vec);if(f.tr)trailPC.remove(f.tr);fl.delete(k);}cnt('flights',[...fl.values()].filter(f=>!f.ground&&!f.mil).length);cnt('mil',[...fl.values()].filter(f=>f.mil).length);}
 async function loadFlightsGlobal(){try{const j=await api('/api/osint/flights/global');flProv=j.provider;upsertFlights(j.ac);}catch(e){cnt('flights','ERR');}}
 async function loadFlightsView(){const h=viewer.camera.positionCartographic.height;if(h>3.5e6)return;const r=viewer.camera.computeViewRectangle();if(!r)return;const d=C.Math.toDegrees;
  try{const j=await api(`/api/osint/flights?lamin=${d(r.south).toFixed(2)}&lomin=${d(r.west).toFixed(2)}&lamax=${d(r.north).toFixed(2)}&lomax=${d(r.east).toFixed(2)}`);flProv=j.provider;upsertFlights(j.ac);}catch(e){}}
@@ -170,3 +170,19 @@ const fmtAll=(la,lo)=>ll(la,lo)+'<br>'+dms(la,'N','S')+' '+dms(lo,'E','W')+'<br>
 window.__mgrs=mgrs;
 window.__ops={viewer,state,fl,L,openDossier,cur:()=>curDoss};
 kit(window.__ops);
+// ---------- flight trails + heading vectors ----------
+trailPC=scene.primitives.add(new C.PolylineCollection());
+function destPt(la,lo,brg,m){const d=m/6371000,b=brg*Math.PI/180,p=la*Math.PI/180,l=lo*Math.PI/180;const p2=Math.asin(Math.sin(p)*Math.cos(d)+Math.cos(p)*Math.sin(d)*Math.cos(b));const l2=l+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(p),Math.cos(d)-Math.sin(p)*Math.sin(p2));return [l2*180/Math.PI,p2*180/Math.PI];}
+function updTrails(){const h=viewer.camera.positionCartographic.height;const on=state.flights&&h<6e6;
+ for(const f of fl.values()){
+  if(!on||f.ground||f.lat==null||(f.mil?!state.mil:!state.flights)){if(f.vec)f.vec.show=false;if(f.tr)f.tr.show=false;continue;}
+  const la=f.cl??f.lat,lo=f.co??f.lon,alt=f.alt||0;
+  const hist=f.hist||(f.hist=[]);const last=hist[hist.length-1];
+  if(!last||Math.abs(last[0]-lo)+Math.abs(last[1]-la)>0.002){hist.push([lo,la,alt]);if(hist.length>14)hist.shift();}
+  const col=C.Color.fromCssColorString(f.mil?'#d64545':'#8fb4c8');
+  if(f.gs!=null&&f.track!=null){const len=Math.max(f.gs*90,4000);const e=destPt(la,lo,f.track,len);const pts=[pos(lo,la,alt),pos(e[0],e[1],alt)];
+   if(!f.vec)f.vec=trailPC.add({positions:pts,width:1.6,material:C.Material.fromType('Color',{color:col.withAlpha(.95)})});else{f.vec.positions=pts;}f.vec.show=true;}
+  if(hist.length>1){const pts=hist.map(p=>pos(p[0],p[1],p[2]));pts.push(pos(lo,la,alt));
+   if(!f.tr)f.tr=trailPC.add({positions:pts,width:1,material:C.Material.fromType('Color',{color:col.withAlpha(.4)})});else f.tr.positions=pts;f.tr.show=true;}
+ }}
+setInterval(updTrails,4000);setTimeout(updTrails,6000);
