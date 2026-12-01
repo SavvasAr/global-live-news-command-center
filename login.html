@@ -1,14 +1,19 @@
-<!doctype html><html lang="el"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#04070f"><title>Global Live News Command Center · Σύνδεση</title><link rel="stylesheet" href="/login.css"></head>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#05080b"><title>Global OSINT · Secure Access</title><link rel="stylesheet" href="/login.css"></head>
 <body><canvas id="bg"></canvas><div class="scan"></div>
+<div class="banner top">UNCLASSIFIED // AUTHORIZED USE ONLY // OPEN-SOURCE INTELLIGENCE</div>
 <main class="card" id="card">
- <div class="brand"><div class="logo"><svg viewBox="0 0 48 48" width="44" height="44"><circle cx="24" cy="24" r="20" fill="none" stroke="#2ee6ff" stroke-width="1.5"/><ellipse cx="24" cy="24" rx="9" ry="20" fill="none" stroke="#2ee6ff" stroke-width="1" opacity=".7"/><path d="M4 24h40M7 14h34M7 34h34" stroke="#2ee6ff" stroke-width="1" opacity=".5"/><circle cx="33" cy="15" r="3" fill="#ff3b5c"><animate attributeName="r" values="2.5;4.5;2.5" dur="1.6s" repeatCount="indefinite"/></circle></svg></div>
- <div><h1>GLOBAL LIVE NEWS<br><span>COMMAND CENTER</span></h1></div></div>
- <p class="sub">Ασφαλής πρόσβαση · Κρυπτογραφημένη σύνδεση</p>
+ <div class="brand"><div class="logo"><svg viewBox="0 0 48 48" width="40" height="40"><circle cx="24" cy="24" r="20" fill="none" stroke="#8fb4c8" stroke-width="1.2"/><ellipse cx="24" cy="24" rx="9" ry="20" fill="none" stroke="#8fb4c8" stroke-width="1" opacity=".6"/><path d="M4 24h40M7 14h34M7 34h34" stroke="#8fb4c8" stroke-width="1" opacity=".4"/><circle cx="33" cy="15" r="3" fill="#d64545"><animate attributeName="r" values="2.5;4.5;2.5" dur="1.6s" repeatCount="indefinite"/></circle></svg></div>
+ <div><h1>GLOBAL OSINT<br><span>INTELLIGENCE COMMAND CENTER</span></h1></div></div>
+ <p class="sub">SECURE ACCESS TERMINAL · ENCRYPTED SESSION</p>
  <form id="f" autocomplete="on">
-  <label>ΟΝΟΜΑ ΧΡΗΣΤΗ<input id="u" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus></label>
-  <label>ΚΩΔΙΚΟΣ ΠΡΟΣΒΑΣΗΣ<input id="p" name="password" type="password" autocomplete="current-password" required></label>
+  <label>OPERATOR ID<input id="u" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required autofocus></label>
+  <label>ACCESS KEY<input id="p" name="password" type="password" autocomplete="current-password" required></label>
   <div class="err" id="err" role="alert"></div>
-  <button id="b" type="submit"><span>ΕΙΣΟΔΟΣ ΣΤΟ ΚΕΝΤΡΟ</span></button>
+  <button id="b" type="submit"><span>AUTHENTICATE</span></button>
  </form>
+ <pre class="log" id="log">&gt; TERMINAL READY
+&gt; AWAITING OPERATOR CREDENTIALS</pre>
  <div class="foot"><i class="dot"></i> SECURE CHANNEL · TLS · SESSION 12H</div>
-</main><script src="/login.js"></script></body></html>
+</main>
+<div class="banner bot">UNCLASSIFIED // ALL ACTIVITY IS LOGGED</div>
+<script src="/login.js"></script></body></html>
